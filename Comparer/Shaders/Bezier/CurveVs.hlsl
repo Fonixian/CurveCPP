@@ -136,13 +136,10 @@ float JointShear(float2 lateralDir, float2 dir, float2 neighborDir)
   return clamp(dot(lateralDir, neighborDir) / denom, -MaxArcShear, MaxArcShear);
 }
 
-bool InnerMiterOverlaps(float2 dirAB, float cosTurn, float2 bisector, float lengthAB, float lengthCB, float lineWidth)
+bool InnerMiterOverlaps(float cosTurn, float lengthAB, float lengthCB, float halfWidth)
 {
   if (cosTurn <= -0.9996) return true;
-
-  float cosABC = abs(dot(dirAB, bisector));
-  float invSinABC = rsqrt(max(0.0, 1.0 - cosABC * cosABC));
-  float l = lineWidth * cosABC * invSinABC;
+  float l = halfWidth * sqrt((1.0 - cosTurn) / (1.0 + cosTurn)); // halfWidth * tan(turn / 2)
   return l > lengthAB || l > lengthCB;
 }
 
@@ -305,37 +302,30 @@ PatternedVSOutput main(uint vertexId : SV_VertexID, uint sampleIndex : SV_Instan
   float sideSign = (vertexId == 1u || vertexId == 2u) ? -1.0 : 1.0;
 
   float2 offset;
-  if (cosTurn >= 0.0)
+  if (InnerMiterOverlaps(cosTurn, nextLength, currentLength, halfWidth))
+  {
+    offset = dirIn + sideSign * rightIn;
+  }
+  else if (cosTurn >= 0.0)
   {
     offset = sideSign * ((rightOut + rightIn) / (1.0 + cosTurn));
   }
   else
   {
-    float2 miterRight = (cosTurn <= -0.9999) ? rightOut : (rightOut + rightIn) / (1.0 + cosTurn);
     bool innerOnRight = dot(rightOut, dirIn) < 0.0;
-    float2 innerMiter = innerOnRight ? miterRight : -miterRight;
-    float2 bisector = normalize(miterRight);
-
-    if (InnerMiterOverlaps(dirOut, cosTurn, bisector, nextLength, currentLength, halfWidth))
+    bool vertexOnRight = (vertexId == 0u) || (vertexId == 3u);
+    if (vertexId == 4u || (vertexOnRight != innerOnRight))
     {
-      offset = dirIn + sideSign * rightIn;
+      float tanHalf = sqrt(0.5 - 0.5 * cosTurn) / (1.0 + sqrt(0.5 + 0.5 * cosTurn));
+      bool onNeighborEdge = vertexId >= 4u;
+      float2 edgeNormal = onNeighborEdge ? rightOut : rightIn;
+      float2 edgeDir = onNeighborEdge ? -dirOut : dirIn;
+      offset = (innerOnRight ? -edgeNormal : edgeNormal) + tanHalf * edgeDir;
     }
     else
     {
-      bool vertexOnRight = (vertexId == 0u) || (vertexId == 3u);
-      if (vertexId == 4u || (vertexOnRight != innerOnRight))
-      {
-        float cosHalf = clamp(dot(rightIn, bisector), -1.0, 1.0);
-        float tanHalf = sqrt(max(0.0, 1.0 - cosHalf) / (1.0 + cosHalf));
-        bool onNeighborEdge = vertexId >= 4u;
-        float2 edgeNormal = onNeighborEdge ? rightOut : rightIn;
-        float2 edgeDir = onNeighborEdge ? -dirOut : dirIn;
-        offset = (innerOnRight ? -edgeNormal : edgeNormal) + tanHalf * edgeDir;
-      }
-      else
-      {
-        offset = innerMiter;
-      }
+      float2 miterRight = (rightOut + rightIn) / (1.0 + cosTurn);
+      offset = innerOnRight ? miterRight : -miterRight;
     }
   }
 
