@@ -148,7 +148,7 @@ bool InnerMiterOverlaps(float cosTurn, float lengthAB, float lengthCB, float hal
 {
   if (cosTurn <= -0.9996) return true;
   float l = halfWidth * sqrt((1.0 - cosTurn) / (1.0 + cosTurn)); // halfWidth * tan(turn / 2)
-  return l > lengthAB || l > lengthCB;
+  return l > lengthAB + halfWidth || l > lengthCB + halfWidth;
 }
 
 SolidVSOutput main(uint vertexId : SV_VertexID, uint sampleIndex : SV_InstanceID)
@@ -260,10 +260,14 @@ SolidVSOutput main(uint vertexId : SV_VertexID, uint sampleIndex : SV_InstanceID
   float2 rightIn = float2(dirIn.y, -dirIn.x);
 
   float cosTurn = dot(dirOut, dirIn); // 1 = straight on, -1 = full reversal
+  bool overlaps = InnerMiterOverlaps(cosTurn, nextLength, currentLength, halfWidth);
+  // At an overlapping joint the shorter segment drops its inner vertex: it takes the outer one's place.
+  bool innerVertex = vertexId < 4u && (dot(rightOut, dirIn) < 0.0) == ((vertexId == 0u) || (vertexId == 3u));
+  if (overlaps && currentLength < nextLength && innerVertex) vertexId ^= 1u;
   float sideSign = (vertexId == 1u || vertexId == 2u) ? -1.0 : 1.0;
 
   float2 offset;
-  if (InnerMiterOverlaps(cosTurn, nextLength, currentLength, halfWidth))
+  if (overlaps)
   {
     // Inner miter would reach past a neighboring segment, or a curve end / full reversal:
     // extend this segment halfWidth past the corner and let the pixel shader shape the end.
