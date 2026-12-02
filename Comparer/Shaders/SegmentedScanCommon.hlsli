@@ -14,6 +14,10 @@
 #error SCAN_VALUE_TYPE must be defined before including a segmented scan header
 #endif
 
+// A block is GROUP_SIZE elements; the local pass handles it with SCAN_THREADS threads of
+// SCAN_ELEMENTS consecutive elements each.
+#define SCAN_ELEMENTS 4u
+#define SCAN_THREADS 256
 #define GROUP_SIZE 1024u
 
 cbuffer ScanConstants : register(b0)
